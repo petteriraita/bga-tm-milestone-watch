@@ -34,7 +34,9 @@
 .tm-watch-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .tm-watch-item { min-width: 0; padding: 5px 3px; border-radius: 5px; background: #343944; text-align: center; }
 .tm-watch-item span, .tm-watch-item strong { display: block; overflow: hidden; text-overflow: ellipsis; }
-.tm-watch-item strong { margin-top: 2px; white-space: nowrap; font-size: 10px; }
+.tm-watch-item strong { margin-top: 3px; white-space: nowrap; font-size: 15px; line-height: 1.3; }
+.tm-watch-status { margin-top: 4px; padding: 2px; border-left: 3px solid #aeb9ca; border-radius: 2px; background: #20252e; color: #fff; font-size: 10px; font-weight: 800; overflow-wrap: anywhere; }
+.tm-watch-milestone-taken, .tm-watch-award-funded { outline: 2px solid #f4d35e; outline-offset: -2px; }
 .tm-watch-item strong .tm-watch-number { display: inline; text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .tm-watch-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 5px; font-weight: 700; text-shadow: 0 0 2px #000, 0 0 3px #000; }
 .tm-watch-milestone-near { color: #1f1600; background: #fbbf24; }

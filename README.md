@@ -1,4 +1,4 @@
-# Terraforming Mars Milestone Watch (v1.7.0)
+# Terraforming Mars Milestone Watch (v1.8.0)
 
 Separate Brave/Chromium extension for Terraforming Mars games and tutorials on
 Board Game Arena. It does not modify the BGA Replay Viewer Settings extension.
@@ -7,6 +7,7 @@ Board Game Arena. It does not modify the BGA Replay Viewer Settings extension.
 - Awards are always visible and show each player's actual award counter in their player color; projected VP appears in the tooltip.
 - Award counters use live BGA trackers when all components of the award rule are available. More complex rules use BGA's progress summary, which can lag until BGA updates it. Hover over a number to see its source.
 - Milestones turn orange when an opponent is one away and red when they qualify; unavailable milestones are dimmed.
+- Claimed milestones and funded awards display labels and the owner's name when BGA exposes their marker.
 - Identifies the current player from BGA's player ID rather than a fixed name.
 - Forces BGA's actual two-column log layout even when its selector incorrectly
   says second column while the logs remain below the player panels.

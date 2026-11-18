@@ -47,4 +47,12 @@ for (const names of maps) {
     assert.equal(context.testRead().awardRows[0].awards[4].counter, 6, 'falls back to BGA counter');
   }
 }
+trackers.milestone_1 = {querySelector: () => ({id: 'marker_008000_3'})};
+trackers.award_1 = {querySelector: () => ({id: 'marker_ff0000_0'})};
+context.gameui.cachedProgressTable['1'].operations.push({type:'claim',args:{info:{milestone_1:{c:3,q:7}}}});
+const claimed = context.testRead();
+assert.equal(claimed.milestoneRows[0].milestones[0].taken, true);
+assert.equal(claimed.milestoneRows[0].milestones[0].ownerColor, '008000');
+assert.equal(claimed.awardRows[0].awards[0].funded, true);
+assert.equal(claimed.awardRows[0].awards[0].ownerColor, 'ff0000');
 console.log('Award data: four maps, all 20 awards, missing players, and Benefactor live-TR fallback passed.');

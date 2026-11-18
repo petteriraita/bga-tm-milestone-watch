@@ -48,6 +48,7 @@
         id,
         name: token.name || document.getElementById(id)?.dataset.name || id,
         min: Number(token.min),
+        ownerColor: markerOwner(id),
         number: Number(token.num || id.split('_').pop())
       }))
       .sort((a, b) => a.number - b.number);
@@ -60,9 +61,16 @@
         id,
         name: token.name || document.getElementById(id)?.dataset.name || id,
         rule: token.r,
+        ownerColor: markerOwner(id),
         number: Number(token.num || id.split('_').pop())
       }))
       .sort((a, b) => a.number - b.number);
+  }
+
+  function markerOwner(id) {
+    const container = document.getElementById(id);
+    const marker = container?.querySelector?.('[id^="marker_"]');
+    return marker?.id?.match(/^marker_([a-f0-9]{6})_/i)?.[1]?.toLowerCase() || null;
   }
 
   function liveAwardCounter(rule, color) {
@@ -102,7 +110,8 @@
           const entry = playerInfo[milestone.id] || {};
           const count = entry.c == null ? null : Number(entry.c);
           const error = Number(entry.q || 0);
-          const unavailable = !!entry.claimed || error === 7 || error === 10;
+          const taken = !!milestone.ownerColor || !!entry.claimed || error === 7;
+          const unavailable = taken || error === 10;
           let level = 'far';
           let label = `${count}/${milestone.min}`;
           if (count === null || !Number.isFinite(count)) {
@@ -120,7 +129,7 @@
             level = 'near';
             label = `${count}/${milestone.min} ONE AWAY`;
           }
-          return { ...milestone, count, level, label };
+          return { ...milestone, count, level, label, taken, closed: error === 10 && !taken };
         })
       };
     }).filter(Boolean);
@@ -145,7 +154,7 @@
           const unavailable = Number(entry.q || 0) === 10;
           const level = unavailable ? 'unavailable' : vp >= 5 ? 'first' : vp >= 2 ? 'second' : 'far';
           const label = counter === null ? '?' : `${counter} (${liveCounter === null ? 'BGA summary; may be stale' : 'live tracker'}; ${vp ?? '?'} projected VP from BGA summary)`;
-          return { ...award, counter, vp, place, level, label };
+          return { ...award, counter, vp, place, level, label, funded: !!award.ownerColor || Number(entry.q) === 7 };
         })
       };
     }).filter(Boolean);
@@ -285,6 +294,15 @@
       }
       const itemName = document.createElement('span');
       itemName.textContent = entry.name;
+      const states = rows.map(row => row[key].find(value => value.id === entry.id)).filter(Boolean);
+      const status = document.createElement('span');
+      status.className = 'tm-watch-status';
+      const ownerColor = states.find(value => value.ownerColor)?.ownerColor;
+      const owner = ownerColor && rows.find(row => row.color?.toLowerCase() === ownerColor);
+      if (itemKind === 'milestone' && states.some(value => value.taken)) { status.textContent = owner ? `CLAIMED: ${owner.name}` : 'CLAIMED'; item.classList.remove('tm-watch-milestone-unavailable'); item.classList.add('tm-watch-milestone-taken'); }
+      else if (itemKind === 'milestone' && states.some(value => value.closed)) status.textContent = 'CLOSED';
+      else if (itemKind === 'award' && states.some(value => value.funded)) { status.textContent = owner ? `FUNDED: ${owner.name}` : 'FUNDED'; item.classList.add('tm-watch-award-funded'); }
+      if (ownerColor) status.style.borderColor = `#${ownerColor}`;
       const itemValue = document.createElement('strong');
       rows.forEach((row, index) => {
         const value = row[key].find(candidate => candidate.id === entry.id);
@@ -298,6 +316,7 @@
       });
       if (itemKind === 'milestone') itemValue.append(` / ${entry.min}`);
       item.append(itemName, itemValue);
+      if (status.textContent) item.appendChild(status);
       grid.appendChild(item);
     }
     player.appendChild(grid);
