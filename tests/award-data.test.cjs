@@ -4,14 +4,14 @@ const vm = require('node:vm');
 
 // Exercise the actual extension data reader without loading BGA or the UI.
 let source = fs.readFileSync(require('node:path').join(__dirname, '..', 'content.js'), 'utf8');
-source = source.replace("  window.setInterval(update, CHECK_INTERVAL_MS);", "  globalThis.testRead = getWatchData;\n  window.setInterval(update, CHECK_INTERVAL_MS);");
+source = source.replace("  window.setInterval(update, CHECK_INTERVAL_MS);", "  globalThis.testRead = getWatchData;\n  globalThis.testLocalRead = getLocalWatchData;\n  window.setInterval(update, CHECK_INTERVAL_MS);");
 const trackers = {};
 const document = {
   getElementById(id) { return trackers[id] || null; },
   querySelector() { return null; },
   addEventListener() {}, dispatchEvent() {},
 };
-const context = {document, Event: class {}, window: {setInterval() {}}, console};
+const context = {document, Event: class {}, location: {origin:'https://boardgamearena.com'}, window: {setInterval() {}, addEventListener() {}}, console};
 vm.createContext(context);
 vm.runInContext(source, context);
 
@@ -56,3 +56,47 @@ assert.equal(claimed.milestoneRows[0].milestones[0].ownerColor, '008000');
 assert.equal(claimed.awardRows[0].awards[0].funded, true);
 assert.equal(claimed.awardRows[0].awards[0].ownerColor, 'ff0000');
 console.log('Award data: four maps, all 20 awards, missing players, and Benefactor live-TR fallback passed.');
+
+// Final greenery can arrive while BGA's cached claim/fund summaries stay stale.
+context.gameui.gamedatas.token_types = {
+  milestone_1: {name:'Gardener', min:3, num:1, r:'forest'},
+  milestone_2: {name:'Mayor', min:3, num:2, r:'city'},
+  award_1: {name:'Landlord', num:1, r:'land'}
+};
+delete trackers.milestone_1; delete trackers.award_1;
+const stale = {milestone_1:{c:1,q:2}, milestone_2:{c:1,q:2}};
+const fund = {award_1:{counter:2,q:0}};
+for (const id of ['1','2']) context.gameui.cachedProgressTable[id] = {operations:[{type:'claim',args:{info:stale}},{type:'fund',args:{info:fund}}]};
+trackers.tracker_forest_ff0000 = {dataset:{state:'1'}};
+trackers.tracker_city_ff0000 = {dataset:{state:'1'}};
+trackers.tracker_land_ff0000 = {dataset:{state:'2'}};
+assert.equal(context.testRead().awardRows[0].awards[0].counter, 2);
+trackers.tracker_forest_ff0000.dataset.state = '2';
+trackers.tracker_land_ff0000.dataset.state = '3';
+let finalPlacement = context.testRead();
+assert.equal(finalPlacement.milestoneRows[0].milestones[0].count, 2, 'greenery follows live tracker');
+assert.equal(finalPlacement.awardRows[0].awards[0].counter, 3, 'land follows live tracker');
+assert.equal(finalPlacement.milestoneRows[1].milestones[0].count, 1, 'other player falls back to their own cached count');
+trackers.tracker_forest_ff0000.dataset.state = '3';
+trackers.tracker_land_ff0000.dataset.state = '4';
+finalPlacement = context.testRead();
+assert.equal(finalPlacement.milestoneRows[0].milestones[0].count, 3, 'successive placements keep updating');
+assert.equal(finalPlacement.awardRows[0].awards[0].counter, 4);
+console.log('Final greenery: live and stale tracker updates passed.');
+
+const localSnapshot = {
+  schemaVersion: 1, mode: 'recorded', spectatedSeatId: '1',
+  players: [{seatId:'1',name:'You',color:'#ff0000'},{seatId:'2',name:'Them',color:'#008000'}],
+  milestones: [{id:'milestones:mayor',name:'Mayor',ownerSeatId:'2',ownerKnown:true,
+    scores:[{seatId:'1',value:null,known:false},{seatId:'2',value:null,known:false}]}],
+  awards: [{id:'awards:benefactor',name:'Benefactor',ownerSeatId:'1',ownerKnown:true,
+    scores:[{seatId:'1',value:36,known:true},{seatId:'2',value:36,known:true}]}],
+};
+const localRows = context.testLocalRead(localSnapshot);
+assert.equal(localRows.source, 'local');
+assert.equal(localRows.ownId, '1');
+assert.deepEqual(Array.from(localRows.milestoneRows, row => row.milestones[0].count), [null, null]);
+assert.equal(localRows.milestoneRows[1].milestones[0].taken, true);
+assert.deepEqual(Array.from(localRows.awardRows, row => row.awards[0].counter), [36, 36]);
+assert.equal(localRows.awardRows[0].awards[0].funded, true);
+console.log('Local replay adapter: unknown stays unknown and recorded owner/counters map to both seats.');

@@ -10,6 +10,11 @@
   let lastThreatSignature = '';
   let lastRenderedData = '';
   let watchEnabled = null;
+  let localReplaySnapshot = null;
+
+  function isLocalViewer() {
+    return location.origin === 'http://127.0.0.1:18765';
+  }
 
   function isTerraformingMars() {
     return globalThis.gameui?.game_name === 'terraformingmars' ||
@@ -48,6 +53,7 @@
         id,
         name: token.name || document.getElementById(id)?.dataset.name || id,
         min: Number(token.min),
+        rule: token.r,
         ownerColor: markerOwner(id),
         number: Number(token.num || id.split('_').pop())
       }))
@@ -77,7 +83,7 @@
     if (typeof rule !== 'string' || !/^[a-zA-Z][a-zA-Z0-9]*(\+[a-zA-Z][a-zA-Z0-9]*)*$/.test(rule)) return null;
     // Restrict direct calculation to raw resources, production and TR.
     // Tag and board rules may include wild tags or other game-specific logic.
-    const safeTrackers = new Set(['tr', 'm', 's', 'u', 'p', 'e', 'h', 'pm', 'ps', 'pu', 'pp', 'pe', 'ph']);
+    const safeTrackers = new Set(['tr', 'm', 's', 'u', 'p', 'e', 'h', 'pm', 'ps', 'pu', 'pp', 'pe', 'ph', 'city', 'forest', 'land', 'cityonmars']);
     let total = 0;
     for (const term of rule.split('+')) {
       if (!safeTrackers.has(term)) return null;
@@ -108,7 +114,9 @@
         color: player.color || '888888',
         milestones: milestones.map((milestone) => {
           const entry = playerInfo[milestone.id] || {};
-          const count = entry.c == null ? null : Number(entry.c);
+          const liveCounter = liveAwardCounter(milestone.rule, player.color);
+          const rawCount = liveCounter ?? entry.c;
+          const count = rawCount == null || !Number.isFinite(Number(rawCount)) ? null : Number(rawCount);
           const error = Number(entry.q || 0);
           const taken = !!milestone.ownerColor || !!entry.claimed || error === 7;
           const unavailable = taken || error === 10;
@@ -314,7 +322,7 @@
         number.title = `${row.name}: ${value?.label ?? 'unavailable'}`;
         itemValue.appendChild(number);
       });
-      if (itemKind === 'milestone') itemValue.append(` / ${entry.min}`);
+      if (itemKind === 'milestone' && Number.isFinite(entry.min)) itemValue.append(` / ${entry.min}`);
       item.append(itemName, itemValue);
       if (status.textContent) item.appendChild(status);
       grid.appendChild(item);
@@ -330,6 +338,15 @@
     lastRenderedData = fingerprint;
     const milestonesContainer = panel.querySelector('.tm-watch-milestones');
     const awardsContainer = panel.querySelector('.tm-watch-awards');
+    const sectionTitles = panel.querySelectorAll('.tm-watch-section-title');
+    panel.querySelector('.tm-watch-title').textContent = data.source === 'local' ? 'Milestone Watch · replay' : 'Milestone Watch';
+    if (data.source === 'local') {
+      sectionTitles[0].textContent = 'Milestone map values';
+      sectionTitles[1].textContent = 'Award counters';
+    } else {
+      sectionTitles[0].textContent = 'Milestones';
+      sectionTitles[1].textContent = 'Awards (score)';
+    }
     const threats = [];
 
     milestonesContainer.replaceChildren();
@@ -363,13 +380,78 @@
     lastThreatSignature = signature;
   }
 
+  function getLocalWatchData(snapshot) {
+    if (!snapshot || snapshot.schemaVersion !== 1 || snapshot.mode !== 'recorded' || !Array.isArray(snapshot.players)) return null;
+    const players = [...snapshot.players].sort((a, b) =>
+      Number(String(b.seatId) === String(snapshot.spectatedSeatId)) -
+      Number(String(a.seatId) === String(snapshot.spectatedSeatId)));
+    const rowsFor = (kind) => players.map((player) => ({
+      id: String(player.seatId),
+      name: String(player.name || player.seatId),
+      color: String(player.color || '#777777').replace(/^#/, '').toLowerCase(),
+      [kind]: (snapshot[kind] || []).map((entry) => {
+        const score = (entry.scores || []).find(value => String(value.seatId) === String(player.seatId));
+        const owner = players.find(value => String(value.seatId) === String(entry.ownerSeatId));
+        const known = score?.known === true && Number.isFinite(score.value);
+        const value = known ? Number(score.value) : null;
+        const ownerColor = owner ? String(owner.color || '').replace(/^#/, '').toLowerCase() : null;
+        const fundedOrTaken = entry.ownerSeatId != null;
+        return {
+          id: entry.id,
+          name: entry.name,
+          count: kind === 'milestones' ? value : undefined,
+          counter: kind === 'awards' ? value : undefined,
+          label: known ? `Map strip value: ${value}` : 'Unknown in recorded replay',
+          level: 'far',
+          min: null,
+          taken: kind === 'milestones' && fundedOrTaken,
+          funded: kind === 'awards' && fundedOrTaken,
+          ownerSeatId: entry.ownerSeatId,
+          ownerColor,
+          ownerKnown: entry.ownerKnown === true,
+          closed: false,
+        };
+      }),
+    }));
+    return {
+      source: 'local',
+      ownId: String(snapshot.spectatedSeatId || ''),
+      milestoneRows: rowsFor('milestones'),
+      awardRows: rowsFor('awards'),
+    };
+  }
+
+  function renderLocalMode(snapshot) {
+    const panel = createPanel();
+    panel.querySelector('.tm-watch-title').textContent = 'Milestone Watch · replay';
+    const milestones = panel.querySelector('.tm-watch-milestones');
+    const awards = panel.querySelector('.tm-watch-awards');
+    milestones.textContent = snapshot.mode === 'local-play'
+      ? 'Local play active. Archived replay values are hidden.'
+      : 'Replay is changing. Previous replay values are hidden.';
+    awards.replaceChildren();
+    panel.dataset.level = 'far';
+    lastRenderedData = JSON.stringify(snapshot);
+  }
+
   function update() {
-    if (!isTerraformingMars()) return;
-    forceLogsToSecondColumn();
+    const local = isLocalViewer();
+    if (!local && !isTerraformingMars()) return;
+    if (!local) forceLogsToSecondColumn();
     if (watchEnabled !== true) return;
-    const data = getWatchData();
+    if (local && localReplaySnapshot?.mode !== 'recorded') {
+      if (localReplaySnapshot) renderLocalMode(localReplaySnapshot);
+      return;
+    }
+    const data = local ? getLocalWatchData(localReplaySnapshot) : getWatchData();
     if (data) renderData(data);
   }
+
+  window.addEventListener('tm-local-replay-snapshot-update', (event) => {
+    localReplaySnapshot = event.detail || null;
+    lastRenderedData = '';
+    update();
+  });
 
   document.addEventListener('tm-watch-config', (event) => {
     watchEnabled = event.detail?.enabled !== false;
@@ -378,6 +460,7 @@
     if (watchEnabled) update();
   });
   document.dispatchEvent(new Event('tm-watch-request-config'));
+  if (isLocalViewer()) window.dispatchEvent(new Event('tm-local-replay-snapshot-request'));
 
   window.setInterval(update, CHECK_INTERVAL_MS);
 })();

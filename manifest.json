@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Terraforming Mars Milestone Watch",
-  "version": "1.8.0",
-  "description": "Compare player milestone progress and award points in Terraforming Mars on Board Game Arena.",
+  "version": "1.8.3",
+  "description": "Compare Terraforming Mars milestones and awards on BGA and the local replay viewer.",
   "permissions": ["storage", "activeTab"],
   "content_scripts": [
     {
@@ -23,6 +23,18 @@
       "css": ["content.css"],
       "run_at": "document_idle",
       "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["http://127.0.0.1:18765/*"],
+      "js": ["settings-bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://127.0.0.1:18765/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle",
       "world": "MAIN"
     }
   ],
