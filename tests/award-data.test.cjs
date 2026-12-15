@@ -100,3 +100,14 @@ assert.equal(localRows.milestoneRows[1].milestones[0].taken, true);
 assert.deepEqual(Array.from(localRows.awardRows, row => row.awards[0].counter), [36, 36]);
 assert.equal(localRows.awardRows[0].awards[0].funded, true);
 console.log('Local replay adapter: unknown stays unknown and recorded owner/counters map to both seats.');
+
+const branchSnapshot = {...localSnapshot, mode:'local-play', milestones:[
+  {id:'milestones:mayor',name:'Mayor',ownerSeatId:null,ownerKnown:true,
+    scores:[{seatId:'1',value:2,known:true},{seatId:'2',value:null,known:false}]},
+]};
+const branchRows = context.testLocalRead(branchSnapshot);
+assert.equal(branchRows.source, 'local-play');
+assert.deepEqual(Array.from(branchRows.milestoneRows, row => row.milestones[0].count), [2, null]);
+assert.equal(branchRows.milestoneRows[1].milestones[0].label, 'Unknown in current local branch');
+assert.equal(branchRows.milestoneRows[0].milestones[0].taken, false, 'an unclaimed native milestone remains open');
+console.log('Local branch adapter: current native values are distinct from archive values and unknown stays unknown.');

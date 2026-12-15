@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Terraforming Mars Milestone Watch",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "description": "Compare Terraforming Mars milestones and awards on BGA and the local replay viewer.",
   "permissions": ["storage", "activeTab"],
   "content_scripts": [

@@ -339,10 +339,11 @@
     const milestonesContainer = panel.querySelector('.tm-watch-milestones');
     const awardsContainer = panel.querySelector('.tm-watch-awards');
     const sectionTitles = panel.querySelectorAll('.tm-watch-section-title');
-    panel.querySelector('.tm-watch-title').textContent = data.source === 'local' ? 'Milestone Watch · replay' : 'Milestone Watch';
-    if (data.source === 'local') {
-      sectionTitles[0].textContent = 'Milestone map values';
-      sectionTitles[1].textContent = 'Award counters';
+    panel.querySelector('.tm-watch-title').textContent = data.source === 'local'
+      ? 'Milestone Watch · archive' : data.source === 'local-play' ? 'Milestone Watch · local play' : 'Milestone Watch';
+    if (data.source === 'local' || data.source === 'local-play') {
+      sectionTitles[0].textContent = data.source === 'local-play' ? 'Current native milestone values' : 'Archive milestone values';
+      sectionTitles[1].textContent = data.source === 'local-play' ? 'Current native award counters' : 'Archive award counters';
     } else {
       sectionTitles[0].textContent = 'Milestones';
       sectionTitles[1].textContent = 'Awards (score)';
@@ -381,7 +382,7 @@
   }
 
   function getLocalWatchData(snapshot) {
-    if (!snapshot || snapshot.schemaVersion !== 1 || snapshot.mode !== 'recorded' || !Array.isArray(snapshot.players)) return null;
+    if (!snapshot || snapshot.schemaVersion !== 1 || !['recorded', 'local-play'].includes(snapshot.mode) || !Array.isArray(snapshot.players)) return null;
     const players = [...snapshot.players].sort((a, b) =>
       Number(String(b.seatId) === String(snapshot.spectatedSeatId)) -
       Number(String(a.seatId) === String(snapshot.spectatedSeatId)));
@@ -401,7 +402,8 @@
           name: entry.name,
           count: kind === 'milestones' ? value : undefined,
           counter: kind === 'awards' ? value : undefined,
-          label: known ? `Map strip value: ${value}` : 'Unknown in recorded replay',
+          label: known ? `${snapshot.mode === 'local-play' ? 'Current local value' : 'Archive map value'}: ${value}` :
+            (snapshot.mode === 'local-play' ? 'Unknown in current local branch' : 'Unknown in recorded replay'),
           level: 'far',
           min: null,
           taken: kind === 'milestones' && fundedOrTaken,
@@ -414,7 +416,7 @@
       }),
     }));
     return {
-      source: 'local',
+      source: snapshot.mode === 'local-play' ? 'local-play' : 'local',
       ownId: String(snapshot.spectatedSeatId || ''),
       milestoneRows: rowsFor('milestones'),
       awardRows: rowsFor('awards'),
@@ -423,11 +425,11 @@
 
   function renderLocalMode(snapshot) {
     const panel = createPanel();
-    panel.querySelector('.tm-watch-title').textContent = 'Milestone Watch · replay';
+    panel.querySelector('.tm-watch-title').textContent = 'Milestone Watch · local replay';
     const milestones = panel.querySelector('.tm-watch-milestones');
     const awards = panel.querySelector('.tm-watch-awards');
     milestones.textContent = snapshot.mode === 'local-play'
-      ? 'Local play active. Archived replay values are hidden.'
+      ? 'Local play active. Current native map values are not available in this snapshot.'
       : 'Replay is changing. Previous replay values are hidden.';
     awards.replaceChildren();
     panel.dataset.level = 'far';
@@ -439,7 +441,7 @@
     if (!local && !isTerraformingMars()) return;
     if (!local) forceLogsToSecondColumn();
     if (watchEnabled !== true) return;
-    if (local && localReplaySnapshot?.mode !== 'recorded') {
+    if (local && !['recorded', 'local-play'].includes(localReplaySnapshot?.mode)) {
       if (localReplaySnapshot) renderLocalMode(localReplaySnapshot);
       return;
     }
